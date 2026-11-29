@@ -50,3 +50,9 @@ spring:
 
 server:
   address: 127.0.0.1
+
+quinnbank:
+  auth:
+    login:
+      failure-window: 15m
+      lock-duration: 15m

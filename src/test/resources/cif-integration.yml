@@ -1,3 +1,9 @@
+quinnbank:
+  auth:
+    login:
+      failure-window: 15m
+      lock-duration: 15m
+
 spring:
   datasource:
     url: jdbc:postgresql://127.0.0.1:${CIF_TEST_DB_PORT}/cif_refactor_test

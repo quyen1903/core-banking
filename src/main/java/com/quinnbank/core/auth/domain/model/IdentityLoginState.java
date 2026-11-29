@@ -1,5 +1,6 @@
 package com.quinnbank.core.auth.domain.model;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -29,8 +30,16 @@ public class IdentityLoginState {
         Instant createdAt,
         Instant updatedAt
     ) {
-        return new IdentityLoginState(userId, failedAttempts, failureWindowStartedAt, lastFailedAt,
-            lockedUntil, lastAuthenticatedAt, createdAt, updatedAt);
+        return new IdentityLoginState(
+            userId,
+            failedAttempts, 
+            failureWindowStartedAt, 
+            lastFailedAt,
+            lockedUntil, 
+            lastAuthenticatedAt, 
+            createdAt, 
+            updatedAt
+        );
     }
 
     public static IdentityLoginState create(UUID userId) {
@@ -45,5 +54,67 @@ public class IdentityLoginState {
             now,
             now
         );
+    }
+
+    /**
+     * Determines whether the identity is currently locked.
+     *
+     * @param now the current timestamp
+     * @return true if a lock expiration time exists and has not
+     *         been reached; false otherwise
+     */
+    public boolean isLockedAt(Instant now) {
+        return lockedUntil != null && now.isBefore(lockedUntil);
+    }
+
+    /**
+     * Records a failed authentication attempt within a fixed failure window.
+     *
+     * Attempts made during an active lock are ignored and do not
+     * extend the lock duration.
+     *
+     * The failure counter is reset when the previous lock expires
+     * or the failure window expires or has not been initialized.
+     *
+     * The identity is locked after six failed attempts within
+     * the same failure window.
+     *
+     * @param now the current timestamp
+     * @param window the duration of the failure tracking window
+     * @param lockDuration the duration of the identity lock
+     */
+    public void recordFailedAttempt(
+            Instant now,
+            Duration window,
+            Duration lockDuration
+    ) {
+        // Ignore failed attempts while the identity is actively locked.
+        if (isLockedAt(now)) {
+            return;
+        }
+
+        // The window is considered expired if:
+        // 1. No failure window has been initialized.
+        // 2. The current time has reached or passed the window's end.
+        // Short-circuit evaluation prevents a NullPointerException.
+        boolean windowExpired = failureWindowStartedAt == null || !now.isBefore(failureWindowStartedAt.plus(window));
+
+        // Start a new failure window if the previous lock has expired
+        // or the current failure window is no longer valid.
+        if (lockedUntil != null || windowExpired) {
+            failedAttempts = 0;
+            failureWindowStartedAt = now;
+            lockedUntil = null;
+        }
+
+        // Record the current failed authentication attempt.
+        failedAttempts++;
+        lastFailedAt = now;
+        updatedAt = now;
+
+        // Lock the identity when the failure threshold is reached.
+        if (failedAttempts >= 6) {
+            lockedUntil = now.plus(lockDuration);
+        }
     }
 }

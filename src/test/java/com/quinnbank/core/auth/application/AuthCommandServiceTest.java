@@ -2,6 +2,7 @@ package com.quinnbank.core.auth.application;
 
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
 import com.quinnbank.core.auth.application.port.out.IdentityCredentialWritePort;
+import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import com.quinnbank.core.auth.application.port.out.IdentityUserWritePort;
 import com.quinnbank.core.auth.application.port.out.PasswordHashingPort;
 import com.quinnbank.core.auth.application.service.AuthCommandService;
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.when;
 
 class AuthCommandServiceTest {
     /**
-     * three mocked dependencies of the service under test.
+     * Mocked dependencies of the service under test.
      * Not connect to postgres, not connected to any other service, no real password hashing.
      * Only testing the logic of the service itself, not the dependencies.
      * This is the purpose of hexagon architecture, to isolate the service from its dependencies and test it in isolation.
@@ -34,7 +35,8 @@ class AuthCommandServiceTest {
     private final PasswordHashingPort hashing =mock(PasswordHashingPort.class);
 
     //the real dependency
-    private final AuthCommandService service = new AuthCommandService(users, credentials, hashing);
+    private final AuthCommandService service = new AuthCommandService(users, credentials,
+            mock(IdentityLoginStateWritePort.class), hashing);
 
 
     /**

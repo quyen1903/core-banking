@@ -8,4 +8,5 @@ import com.quinnbank.core.auth.domain.model.IdentityLoginState;
 public interface IdentityLoginStateWritePort {
     void save(IdentityLoginState loginState);
     Optional<IdentityLoginState> findByUserId(UUID userId);
+    void recordFailedAttempt(UUID userId);
 }

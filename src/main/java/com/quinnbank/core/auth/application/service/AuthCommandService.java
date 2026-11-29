@@ -50,7 +50,7 @@ public final class AuthCommandService implements CommandAuthUseCase {
     @Override
     public RegisterIdentityUserResult register(RegisterIdentityUserCommand command) {
         // Registration logic here
-        //1 Normalize and validate username
+        //1 Normalize and validate usernames
         String normalizedUsername = IdentityUser.normalizeUsername(command.username());
 
         //2 Check if username is already in use
@@ -73,7 +73,7 @@ public final class AuthCommandService implements CommandAuthUseCase {
         identityCredentialWritePort.save(credential);
         identityLoginStateWritePort.save(loginState);
         
-        return new RegisterIdentityUserResult(identityUser.getId(), identityUser.getStatus());
+        return new RegisterIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus());
     }
 
     /**
@@ -120,12 +120,18 @@ public final class AuthCommandService implements CommandAuthUseCase {
         }
         IdentityUser identityUser = identityUserOpt.get();
 
-        //4 Retrieve credential
+        //4 Retrieve credential  and login state
         Optional<IdentityCredential> credentialOpt = identityCredentialWritePort.findByUserId(identityUser.getId());
         if (credentialOpt.isEmpty()) {
             throw new IllegalArgumentException("Invalid username or password");
         }
         IdentityCredential credential = credentialOpt.get();
+
+        Optional<IdentityLoginState> loginStateOpt = identityLoginStateWritePort.findByUserId(identityUser.getId());
+        if (loginStateOpt.isEmpty()) {
+            throw new IllegalArgumentException("Invalid username or password");
+        }
+        IdentityLoginState loginState = loginStateOpt.get();
 
         //6 Check identity status
         if (identityUser.getStatus() != IdentityStatus.ACTIVE) {
@@ -134,12 +140,12 @@ public final class AuthCommandService implements CommandAuthUseCase {
 
         //7 Verify password
         if (!passwordHashingPort.matches(password, credential.getPasswordHash())) {
-            
+            identityLoginStateWritePort.recordFailedAttempt(identityUser.getId());
             throw new IllegalArgumentException("Invalid username or password");
         }
 
 
 
-        return new LoginIdentityUserResult(identityUser.getId(), identityUser.getStatus());
+        return new LoginIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus().name());
     }
 }
