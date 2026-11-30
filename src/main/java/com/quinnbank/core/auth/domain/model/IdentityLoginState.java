@@ -10,15 +10,15 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-public class IdentityLoginState {
-    UUID userId;
-    int failedAttempts;
-    Instant failureWindowStartedAt;
-    Instant lastFailedAt;
-    Instant lockedUntil;
-    Instant lastAuthenticatedAt;
-    Instant createdAt;
-    Instant updatedAt;
+public final class IdentityLoginState {
+    private final UUID userId;
+    private int failedAttempts;
+    private Instant failureWindowStartedAt;
+    private Instant lastFailedAt;
+    private Instant lockedUntil;
+    private Instant lastAuthenticatedAt;
+    private Instant createdAt;
+    private Instant updatedAt;
 
     public static IdentityLoginState restore(
         UUID userId,
@@ -84,9 +84,9 @@ public class IdentityLoginState {
      * @param lockDuration the duration of the identity lock
      */
     public void recordFailedAttempt(
-            Instant now,
-            Duration window,
-            Duration lockDuration
+        Instant now,
+        Duration window,
+        Duration lockDuration
     ) {
         // Ignore failed attempts while the identity is actively locked.
         if (isLockedAt(now)) {

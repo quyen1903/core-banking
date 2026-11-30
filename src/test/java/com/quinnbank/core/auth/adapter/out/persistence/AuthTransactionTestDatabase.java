@@ -100,7 +100,7 @@ final class AuthTransactionTestDatabase implements AutoCloseable {
     }
 
     String table(String name) {
-        if (!name.equals("identity_user") && !name.equals("identity_credential")) {
+        if (!name.equals("identity_user") && !name.equals("identity_credential") && !name.equals("identity_login_state")) {
             throw new IllegalArgumentException("Unexpected test table");
         }
         return schema + "." + name;

@@ -169,7 +169,7 @@ class AuthRegistrationTransactionTest {
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {
-            IdentityUserJpaRepository.class, IdentityCredentialJpaRepository.class
+        IdentityUserJpaRepository.class, IdentityCredentialJpaRepository.class
     })
     @Import({AuthUseCaseConfiguration.class, IdentityUserWritePersistenceAdapter.class,
             IdentityCredentialWritePersistenceAdapter.class})

@@ -36,4 +36,14 @@ public class IdentityLoginStatePersistenceMapper {
             entity.updatedAt
         );
     }
+
+    static void copyFailureState(
+        IdentityLoginState state,
+        IdentityLoginStateJpaEntity entity
+    ){
+        entity.failedAttempts = state.getFailedAttempts();
+        entity.failureWindowStartedAt = state.getFailureWindowStartedAt();
+        entity.lastFailedAt = state.getLastFailedAt();
+        entity.updatedAt = state.getUpdatedAt();
+    }
 }

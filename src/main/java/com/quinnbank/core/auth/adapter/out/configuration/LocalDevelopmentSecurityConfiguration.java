@@ -17,13 +17,12 @@ public class LocalDevelopmentSecurityConfiguration {
     SecurityFilterChain localDevelopmentSecurityFilterChain(HttpSecurity http, Environment environment) throws Exception {
         String serverAddress = environment.getProperty("server.address");
         if (!"127.0.0.1".equals(serverAddress) && !"::1".equals(serverAddress)) {
-            throw new IllegalStateException(
-                    "Local development security requires server.address=127.0.0.1 or ::1");
+            throw new IllegalStateException( "Local development security requires server.address=127.0.0.1 or ::1");
         }
 
         return http
-                .csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
-                .build();
+            .csrf(AbstractHttpConfigurer::disable)
+            .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
+            .build();
     }
 }

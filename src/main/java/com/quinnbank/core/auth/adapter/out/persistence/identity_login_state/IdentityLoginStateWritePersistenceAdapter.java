@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -66,4 +67,5 @@ public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginS
         entity.lockedUntil = state.getLockedUntil();
         entity.updatedAt = state.getUpdatedAt();
     }
+
 }

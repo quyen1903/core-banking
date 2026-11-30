@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.StringWriter;
 import java.time.Instant;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,14 +64,24 @@ class AuthPersistenceMappingTest {
 
         assertThat(user.getName()).isEqualTo("identity_user");
         assertThat(user.getColumns()).extracting(Column::getName)
-                .contains("public_id", "username_normalized", "owner_type", "owner_id", "security_version")
-                .doesNotContain("password_hash", "firsttime_login_remaining", "nonlocked", "enabled");
+            .contains("public_id", "username_normalized", "owner_type", "owner_id", "security_version")
+            .doesNotContain("password_hash", "firsttime_login_remaining", "nonlocked", "enabled");
+
         assertThat(metadata.getEntityBinding(IdentityUserJpaEntity.class.getName())
-                .getIdentifier().getType().getReturnedClass()).isEqualTo(Long.class);
-        assertThat(user.getUniqueKeys().get("uq_identity_user_username").getColumns())
-                .extracting(Column::getName).containsExactly("username_normalized");
+            .getIdentifier()
+            .getType()
+            .getReturnedClass())
+            .isEqualTo(UUID.class);
+
+        assertThat(user.getUniqueKeys().get("uq_identity_user_username")
+            .getColumns())
+            .extracting(Column::getName)
+            .containsExactly("username_normalized");
+
         assertThat(user.getUniqueKeys().get("uq_identity_user_public_id").getColumns())
-                .extracting(Column::getName).containsExactly("public_id");
+            .extracting(Column::getName)
+            .containsExactly("public_id");
+
         assertThat(schema).contains("collate \"C\"", "username_normalized ~ '^[a-z0-9._@+-]+$'");
     }
 
@@ -79,11 +90,16 @@ class AuthPersistenceMappingTest {
         for (Class<?> entity : new Class<?>[]{IdentityCredentialJpaEntity.class, IdentityLoginStateJpaEntity.class}) {
             Table dependent = table(entity);
             assertThat(dependent.getPrimaryKey().getColumns())
-                    .extracting(Column::getName).containsExactly("user_id");
-            assertThat(dependent.getForeignKeyCollection()).singleElement().satisfies(foreignKey -> {
-                assertThat(foreignKey.getReferencedTable().getName()).isEqualTo("identity_user");
-                assertThat(foreignKey.getColumns()).extracting(Column::getName).containsExactly("user_id");
-            });
+                .extracting(Column::getName)
+                .containsExactly("user_id");
+
+            assertThat(dependent.getForeignKeyCollection())
+                .singleElement()
+                .satisfies(foreignKey -> {
+                    assertThat(foreignKey.getReferencedTable().getName()).isEqualTo("identity_user");
+                    assertThat(foreignKey.getColumns()).extracting(Column::getName).containsExactly("user_id");
+                }
+            );
         }
 
         assertThat(table(IdentityCredentialJpaEntity.class).getColumn(new Column("password_hash")))
@@ -113,11 +129,11 @@ class AuthPersistenceMappingTest {
     @Test
     void generatedSchemaIncludesRejectionConstraintsForInvalidSecurityState() {
         assertThat(schema).contains(
-                "ck_identity_credential_hash check (length(btrim(password_hash)) > 0)",
-                "ck_identity_user_security_version check (security_version >= 0)",
-                "ck_identity_login_state_failed_attempts check (failed_attempts >= 0)",
-                "ck_identity_login_state_failure_window check",
-                "last_failed_at >= failure_window_started_at");
+            "ck_identity_credential_hash check (length(btrim(password_hash)) > 0)",
+            "ck_identity_user_security_version check (security_version >= 0)",
+            "ck_identity_login_state_failed_attempts check (failed_attempts >= 0)",
+            "ck_identity_login_state_failure_window check",
+            "last_failed_at >= failure_window_started_at");
         assertThat(schema).contains("'PENDING_ACTIVATION'", "'ACTIVE'", "'DISABLED'", "'STAFF'");
         assertThat(schema).doesNotContain("'LOCKED'");
     }

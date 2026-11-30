@@ -39,3 +39,20 @@ create table ${schema}.identity_credential (
     constraint ck_identity_credential_hash check (length(btrim(password_hash)) > 0),
     constraint ck_identity_credential_version check (version >= 0)
 );
+
+create table ${schema}.identity_login_state (
+    user_id uuid primary key references ${schema}.identity_user (id),
+    failed_attempts integer not null check (failed_attempts >= 0),
+    failure_window_started_at timestamp with time zone,
+    last_failed_at timestamp with time zone,
+    locked_until timestamp with time zone,
+    last_authenticated_at timestamp with time zone,
+    created_at timestamp with time zone not null,
+    updated_at timestamp with time zone not null,
+    version bigint not null check (version >= 0),
+    constraint ck_identity_login_state_failure_window check (
+        (failed_attempts = 0 and failure_window_started_at is null)
+        or (failed_attempts > 0 and failure_window_started_at is not null
+            and last_failed_at is not null and last_failed_at >= failure_window_started_at)
+    )
+);
