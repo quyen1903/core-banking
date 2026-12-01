@@ -9,4 +9,5 @@ public interface IdentityLoginStateWritePort {
     void save(IdentityLoginState loginState);
     Optional<IdentityLoginState> findByUserId(UUID userId);
     void recordFailedAttempt(UUID userId);
+    void recordSuccessfulAttempt(UUID userId, IdentityLoginState identityLoginState);
 }

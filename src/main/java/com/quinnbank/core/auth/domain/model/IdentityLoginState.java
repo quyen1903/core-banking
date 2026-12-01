@@ -58,7 +58,7 @@ public final class IdentityLoginState {
 
     /**
      * Determines whether the identity is currently locked.
-     *
+     * 
      * @param now the current timestamp
      * @return true if a lock expiration time exists and has not
      *         been reached; false otherwise
@@ -116,5 +116,14 @@ public final class IdentityLoginState {
         if (failedAttempts >= 6) {
             lockedUntil = now.plus(lockDuration);
         }
+    }
+
+    public void recordSuccessfulLogin(Instant now) {
+        if(isLockedAt(now)) throw new IllegalStateException("Cannot record successful login while identity is locked");
+        this.failedAttempts = 0;
+        this.failureWindowStartedAt = null;
+        this.lockedUntil = null;
+        this.lastAuthenticatedAt = Instant.now();
+        this.updatedAt = Instant.now();
     }
 }

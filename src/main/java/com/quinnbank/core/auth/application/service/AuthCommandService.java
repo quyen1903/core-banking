@@ -1,5 +1,6 @@
 package com.quinnbank.core.auth.application.service;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
@@ -133,6 +134,11 @@ public final class AuthCommandService implements CommandAuthUseCase {
         }
         IdentityLoginState loginState = loginStateOpt.get();
 
+        //5 Check if identity is locked
+        if (loginState.isLockedAt(Instant.now())) {
+            throw new IllegalArgumentException("Identity user is temporarily locked due to multiple failed login attempts");
+        }
+
         //6 Check identity status
         if (identityUser.getStatus() != IdentityStatus.ACTIVE) {
             throw new IllegalArgumentException("Identity user is not active");
@@ -144,8 +150,8 @@ public final class AuthCommandService implements CommandAuthUseCase {
             throw new IllegalArgumentException("Invalid username or password");
         }
 
-
-
+        loginState.recordSuccessfulLogin(Instant.now());
+    
         return new LoginIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus().name());
     }
 }

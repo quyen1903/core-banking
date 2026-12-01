@@ -10,7 +10,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -55,8 +54,9 @@ public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginS
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordFailedAttempt(UUID userId) {
-        IdentityLoginStateJpaEntity entity = repository.findForUpdateByUserId(userId)
-                .orElseThrow(() -> new IllegalStateException("Missing identity login state"));
+        IdentityLoginStateJpaEntity entity = repository
+            .findForUpdateByUserId(userId)
+            .orElseThrow(() -> new IllegalStateException("Missing identity login state"));
 
         IdentityLoginState state = IdentityLoginStatePersistenceMapper.toNewDomain(entity);
         state.recordFailedAttempt(clock.instant(), lockout.failureWindow(), lockout.lockDuration());
@@ -66,6 +66,21 @@ public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginS
         entity.lastFailedAt = state.getLastFailedAt();
         entity.lockedUntil = state.getLockedUntil();
         entity.updatedAt = state.getUpdatedAt();
+    }
+
+    @Override
+    public void recordSuccessfulAttempt(
+        UUID userId,
+        IdentityLoginState identityLoginState
+    ) {
+        IdentityLoginStateJpaEntity entity = repository
+            .findForUpdateByUserId(userId)
+            .orElseThrow(() -> new IllegalStateException("Missing identity login state"));
+
+        entity.failedAttempts = identityLoginState.getFailedAttempts();
+        entity.failureWindowStartedAt = identityLoginState.getFailureWindowStartedAt();
+        entity.lastFailedAt = identityLoginState.getLastFailedAt();
+        entity.updatedAt = identityLoginState.getUpdatedAt();
     }
 
 }
