@@ -29,10 +29,21 @@ public class IdentityUserWritePersistenceAdapter implements IdentityUserWritePor
     }
 
     @Override
-    public void save(IdentityUser identityUser) {
-        IdentityUserJpaEntity entity = IdentityUserPersistenceMapper.toNewEntity(identityUser);
+    public IdentityUser save(IdentityUser identityUser) {
+        IdentityUserJpaEntity entity;
+        if(identityUser.getVersion() == null) {
+            entity = IdentityUserPersistenceMapper.toEntity(identityUser);
+        } else {
+            entity = repository.findById(identityUser.getId())
+                .orElseThrow(() -> new IllegalArgumentException("Identity user not found for id: " + identityUser.getId()));
+            if (!identityUser.getVersion().equals(entity.version)) {
+                throw new IllegalStateException("Identity user version mismatch for id: " + identityUser.getId());
+            }
+            IdentityUserPersistenceMapper.copyState(identityUser, entity);
+        }
+        
         try {
-            repository.saveAndFlush(entity);
+            return IdentityUserPersistenceMapper.toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException exception) {
             if (isNormalizedUsernameConflict(exception)) {
                 throw new DuplicateCustomerEmailException("Customer email is already registered.");

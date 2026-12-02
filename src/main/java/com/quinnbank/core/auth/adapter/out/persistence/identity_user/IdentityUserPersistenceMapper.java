@@ -7,19 +7,16 @@ public class IdentityUserPersistenceMapper {
 
     private IdentityUserPersistenceMapper() {}
 
-    public static IdentityUserJpaEntity toNewEntity(IdentityUser identityUser) {
+    public static IdentityUserJpaEntity toEntity(IdentityUser identityUser) {
         IdentityUserJpaEntity entity = new IdentityUserJpaEntity();
         entity.id = identityUser.getId();
         entity.publicId = identityUser.getPublicId();
-        entity.username = identityUser.getUsername();
-        entity.usernameNormalized = IdentityUser.normalizeUsername(identityUser.getUsername());
         entity.ownerId = identityUser.getOwnerId();
         entity.ownerType = identityUser.getOwnerType();
-        entity.status = identityUser.getStatus();
-        entity.securityVersion = identityUser.getSecurityVersion();
         entity.createdAt = identityUser.getCreateAt();
-        entity.updatedAt = identityUser.getUpdateAt();
         entity.version = identityUser.getVersion();
+
+        copyState(identityUser, entity);
         return entity;
     }
 
@@ -36,5 +33,16 @@ public class IdentityUserPersistenceMapper {
             entity.updatedAt,
             entity.version
         );
+    }
+
+    public static void copyState(
+        IdentityUser state, 
+        IdentityUserJpaEntity entity
+    ) {
+        entity.username = state.getUsername();
+        entity.usernameNormalized = IdentityUser.normalizeUsername(state.getUsername());
+        entity.status = state.getStatus();
+        entity.securityVersion = state.getSecurityVersion();
+        entity.updatedAt = state.getUpdateAt();
     }
 }

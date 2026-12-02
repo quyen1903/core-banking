@@ -21,7 +21,7 @@ class AuthTimestampMappingTest {
     private static final Instant UPDATED_AT = Instant.parse("2024-03-15T15:30:00.654321Z");
     private final UUID userId = UUID.randomUUID();
     private final UUID publicId = UUID.randomUUID();
-    private final IdentityUserJpaEntity userRow = IdentityUserPersistenceMapper.toNewEntity(
+    private final IdentityUserJpaEntity userRow = IdentityUserPersistenceMapper.toEntity(
         IdentityUser.restore(userId, publicId, "synthetic.user", IdentityOwnerType.CUSTOMER,
             UUID.randomUUID(), IdentityStatus.ACTIVE, 1L, CREATED_AT, UPDATED_AT, 2L));
 
