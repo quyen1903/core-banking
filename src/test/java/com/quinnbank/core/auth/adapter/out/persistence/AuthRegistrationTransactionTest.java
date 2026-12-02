@@ -4,15 +4,20 @@ import com.quinnbank.core.auth.adapter.out.configuration.AuthUseCaseConfiguratio
 import com.quinnbank.core.auth.adapter.out.persistence.identity_credential.IdentityCredentialJpaEntity;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_credential.IdentityCredentialJpaRepository;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_credential.IdentityCredentialWritePersistenceAdapter;
+import com.quinnbank.core.auth.adapter.out.persistence.identity_login_state.IdentityLoginStateJpaEntity;
+import com.quinnbank.core.auth.adapter.out.persistence.identity_login_state.IdentityLoginStateJpaRepository;
+import com.quinnbank.core.auth.adapter.out.persistence.identity_login_state.IdentityLoginStateWritePersistenceAdapter;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_user.IdentityUserJpaEntity;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_user.IdentityUserJpaRepository;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_user.IdentityUserWritePersistenceAdapter;
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
 import com.quinnbank.core.auth.application.port.in.CommandAuthUseCase;
+import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import com.quinnbank.core.auth.application.port.out.PasswordHashingPort;
 import com.quinnbank.core.auth.domain.enums.IdentityOwnerType;
 import com.quinnbank.core.auth.domain.enums.IdentityStatus;
 import com.quinnbank.core.auth.domain.model.IdentityCredential;
+import com.quinnbank.core.auth.domain.model.IdentityLoginState;
 import jakarta.persistence.EntityManagerFactory;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +37,7 @@ import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
 import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
@@ -39,6 +45,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import javax.sql.DataSource;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
@@ -56,12 +63,14 @@ import static org.mockito.Mockito.when;
  */
 @SpringJUnitConfig(AuthRegistrationTransactionTest.PersistenceTestConfiguration.class)
 @EnabledIfEnvironmentVariable(named = "AUTH_TRANSACTION_TEST", matches = "true")
-@MockitoSpyBean(types = IdentityCredentialWritePersistenceAdapter.class)
+@MockitoSpyBean(types = {IdentityCredentialWritePersistenceAdapter.class, IdentityLoginStateWritePersistenceAdapter.class})
+@TestPropertySource(properties = {"quinnbank.auth.login.failure-window=15m", "quinnbank.auth.login.lock-duration=15m"})
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
 class AuthRegistrationTransactionTest {
     private final CommandAuthUseCase register;
     private final IdentityCredentialWritePersistenceAdapter credentials;
+    private final IdentityLoginStateWritePort loginStates;
     private final PasswordHashingPort hashing;
     private final JdbcTemplate jdbc;
     private final AuthTransactionTestDatabase database;
@@ -70,12 +79,14 @@ class AuthRegistrationTransactionTest {
     AuthRegistrationTransactionTest(
         CommandAuthUseCase register,
         IdentityCredentialWritePersistenceAdapter credentials,
+        IdentityLoginStateWritePort loginStates,
         PasswordHashingPort hashing, 
         JdbcTemplate jdbc,
         AuthTransactionTestDatabase database
     ) {
         this.register = register;
         this.credentials = credentials;
+        this.loginStates = loginStates;
         this.hashing = hashing;
         this.jdbc = jdbc;
         this.database = database;
@@ -85,6 +96,7 @@ class AuthRegistrationTransactionTest {
     void prepareIsolatedDatabase() {
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
         assertTrue(AopUtils.isAopProxy(register), "Use the real transactional use-case bean");
+        jdbc.update("delete from " + database.table("identity_login_state"));
         jdbc.update("delete from " + database.table("identity_credential"));
         jdbc.update("delete from " + database.table("identity_user"));
         reset(hashing);
@@ -99,19 +111,21 @@ class AuthRegistrationTransactionTest {
     }
 
     @Test
-    void successfulRegistrationCommitsUserAndCredentialWithSharedPrimaryKey() {
+    void successfulRegistrationCommitsUserCredentialAndLoginState() {
         var command = command();
 
         var result = register.register(command);
 
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
         assertEquals(IdentityStatus.PENDING_ACTIVATION, result.status());
-        assertRowCounts(1, 1);
+        assertRowCounts(1, 1, 1);
         assertEquals(1, jdbc.queryForObject("""
             select count(*) from %s u
             join %s c on c.user_id = u.id
+            join %s s on s.user_id = u.id
             where u.username_normalized = ? and u.owner_id = ?
-            """.formatted(database.table("identity_user"), database.table("identity_credential")),
+            """.formatted(database.table("identity_user"), database.table("identity_credential"),
+                database.table("identity_login_state")),
             Integer.class, command.username(), command.ownerId()
         ));
     }
@@ -122,7 +136,7 @@ class AuthRegistrationTransactionTest {
         when(hashing.encode(anyString())).thenReturn("x".repeat(513));
         doAnswer(invocation -> {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-            assertRowCounts(1, 0); // User INSERT has already reached PostgreSQL.
+            assertRowCounts(1, 0, 0); // User INSERT has already reached PostgreSQL.
             return invocation.callRealMethod();
         }).when(credentials).save(any(IdentityCredential.class));
 
@@ -132,7 +146,7 @@ class AuthRegistrationTransactionTest {
                 NestedExceptionUtils.getMostSpecificCause(failure));
         assertEquals("22001", sqlFailure.getSQLState()); // string_data_right_truncation
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-        assertRowCounts(0, 0);
+        assertRowCounts(0, 0, 0);
     }
 
     @Test
@@ -140,19 +154,35 @@ class AuthRegistrationTransactionTest {
         doAnswer(invocation -> {
             invocation.callRealMethod(); // Keep the real mapper, repository and saveAndFlush.
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-            assertRowCounts(1, 1);
+            assertRowCounts(1, 1, 0);
             throw new SyntheticRegistrationFailure();
         }).when(credentials).save(any(IdentityCredential.class));
 
         assertThrows(SyntheticRegistrationFailure.class, () -> register.register(command()));
 
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
-        assertRowCounts(0, 0);
+        assertRowCounts(0, 0, 0);
     }
 
-    private void assertRowCounts(int users, int credentials) {
+    @Test
+    void failureAfterLoginStateFlushRollsBackAllThreeRows() {
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            assertRowCounts(1, 1, 1);
+            throw new SyntheticRegistrationFailure();
+        }).when(loginStates).save(any(IdentityLoginState.class));
+
+        assertThrows(SyntheticRegistrationFailure.class, () -> register.register(command()));
+
+        assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
+        assertRowCounts(0, 0, 0);
+    }
+
+    private void assertRowCounts(int users, int credentials, int loginStates) {
         assertEquals(users, jdbc.queryForObject("select count(*) from " + database.table("identity_user"), Integer.class));
         assertEquals(credentials, jdbc.queryForObject("select count(*) from " + database.table("identity_credential"), Integer.class));
+        assertEquals(loginStates, jdbc.queryForObject("select count(*) from " + database.table("identity_login_state"), Integer.class));
     }
 
     private static RegisterIdentityUserCommand command() {
@@ -162,17 +192,17 @@ class AuthRegistrationTransactionTest {
 
     private static final class SyntheticRegistrationFailure extends RuntimeException {
         SyntheticRegistrationFailure() {
-            super("Synthetic failure after credential flush");
+            super("Synthetic registration failure after flush");
         }
     }
 
     @Configuration(proxyBeanMethods = false)
     @EnableTransactionManagement
     @EnableJpaRepositories(basePackageClasses = {
-        IdentityUserJpaRepository.class, IdentityCredentialJpaRepository.class
+        IdentityUserJpaRepository.class, IdentityCredentialJpaRepository.class, IdentityLoginStateJpaRepository.class
     })
     @Import({AuthUseCaseConfiguration.class, IdentityUserWritePersistenceAdapter.class,
-            IdentityCredentialWritePersistenceAdapter.class})
+            IdentityCredentialWritePersistenceAdapter.class, IdentityLoginStateWritePersistenceAdapter.class})
     static class PersistenceTestConfiguration {
         @Bean(destroyMethod = "close")
         AuthTransactionTestDatabase testDatabase() throws java.io.IOException, SQLException {
@@ -190,7 +220,7 @@ class AuthRegistrationTransactionTest {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
             factory.setPackagesToScan(IdentityUserJpaEntity.class.getPackageName(),
-                    IdentityCredentialJpaEntity.class.getPackageName());
+                    IdentityCredentialJpaEntity.class.getPackageName(), IdentityLoginStateJpaEntity.class.getPackageName());
             factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
             factory.setJpaPropertyMap(Map.of(
                     "hibernate.hbm2ddl.auto", "validate",
@@ -212,6 +242,11 @@ class AuthRegistrationTransactionTest {
         @Bean
         PasswordHashingPort passwordHashingPort() {
             return mock(PasswordHashingPort.class);
+        }
+
+        @Bean
+        Clock clock() {
+            return Clock.systemUTC();
         }
     }
 }

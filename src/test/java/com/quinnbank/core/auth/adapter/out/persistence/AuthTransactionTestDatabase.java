@@ -114,6 +114,7 @@ final class AuthTransactionTestDatabase implements AutoCloseable {
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
             connection.setAutoCommit(false);
             try {
+                statement.execute("drop table " + table("identity_login_state"));
                 statement.execute("drop table " + table("identity_credential"));
                 statement.execute("drop table " + table("identity_user"));
                 // No CASCADE: unexpected external dependencies cause teardown to fail safely.

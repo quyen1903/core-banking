@@ -310,14 +310,44 @@ database. V1-V7 source files were deleted in a previous commit; do not recreate
 V1 or treat new-table DDL as a V6 upgrade migration. After the schema work,
 connect the domain/application through ports, use cases, and audit.
 
+### Login state persistence contract
+
+`IdentityLoginStateWritePort.save(state)` is shared by registration and login
+state changes. A state created with `IdentityLoginState.create(...)` has a null
+version and is inserted. A state read from persistence carries its observed
+version and updates the existing row only when that version still matches.
+Missing versioned rows are rejected; saving them must not recreate deleted state.
+An attempted insert for an existing user is rejected by the primary key rather
+than resetting that user's login state.
+
+The adapter preserves the stored identity, creation time, and JPA-managed
+version when applying domain changes. `@Version` also detects a competing write
+between the initial version check and flush. A conflict requires reloading state
+and re-evaluating the operation; do not blindly retry a stale success result.
+
+`save` returns a new domain snapshot with the version assigned at flush. Use
+that returned snapshot for subsequent mutations; the input's version is not
+changed. An enclosing transaction still determines whether the write commits.
+
+Registration keeps user, credential, and login state writes in its existing
+transaction. Login verifies passwords outside a database transaction, then saves
+state in a short transaction. Failed-attempt recording uses the same save path
+inside its independent transaction and per-user row lock, so rejected login does
+not roll back the counter. See [the persistence and transaction tests](../operations/auth-transaction-tests.md).
+
+These controls protect login-state writes. They do not yet coordinate identity
+disablement, credential changes, MFA, session issuance/revocation, or audit.
+Logout must invalidate its session; saving login state alone does not log out an
+actor.
+
 ## Work Still Required Beyond These Tables
 
 - MFA enrollment/challenges, step-up, and recovery. Users who have not completed
   required MFA have restricted access only. Select storage/providers through
   a separate design.
-- Failed-login tracking, temporary lockout, and rate limiting in shared state
-  across instances. `identity_login_state` may be added when this mechanism
-  is finalized.
+- Shared rate limiting across instances and coordination of login completion
+  with identity/credential changes. Failed-attempt and temporary-lock state
+  persistence exists, but does not implement these wider controls.
 - Activation/reset tokens: lifecycle, expiration, replay protection, and
   single-use enforcement.
 - Idempotency/retries for provisioning and role-assignment commands, plus

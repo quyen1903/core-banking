@@ -17,8 +17,9 @@ public final class IdentityLoginState {
     private Instant lastFailedAt;
     private Instant lockedUntil;
     private Instant lastAuthenticatedAt;
-    private Instant createdAt;
+    private final Instant createdAt;
     private Instant updatedAt;
+    private final Long version;
 
     public static IdentityLoginState restore(
         UUID userId,
@@ -28,8 +29,12 @@ public final class IdentityLoginState {
         Instant lockedUntil,
         Instant lastAuthenticatedAt,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        long version
     ) {
+        if (version < 0) {
+            throw new IllegalArgumentException("Login state version must not be negative");
+        }
         return new IdentityLoginState(
             userId,
             failedAttempts, 
@@ -38,7 +43,8 @@ public final class IdentityLoginState {
             lockedUntil, 
             lastAuthenticatedAt, 
             createdAt, 
-            updatedAt
+            updatedAt,
+            version
         );
     }
 
@@ -52,7 +58,8 @@ public final class IdentityLoginState {
             null,
             null,
             now,
-            now
+            now,
+            null
         );
     }
 
@@ -119,11 +126,13 @@ public final class IdentityLoginState {
     }
 
     public void recordSuccessfulLogin(Instant now) {
-        if(isLockedAt(now)) throw new IllegalStateException("Cannot record successful login while identity is locked");
+        if (isLockedAt(now)) {
+            throw new IllegalStateException("Cannot record successful login while identity is locked");
+        }
         this.failedAttempts = 0;
         this.failureWindowStartedAt = null;
         this.lockedUntil = null;
-        this.lastAuthenticatedAt = Instant.now();
-        this.updatedAt = Instant.now();
+        this.lastAuthenticatedAt = now;
+        this.updatedAt = now;
     }
 }

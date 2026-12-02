@@ -9,6 +9,7 @@ import com.quinnbank.core.auth.application.service.AuthCommandService;
 import com.quinnbank.core.auth.domain.enums.IdentityOwnerType;
 import com.quinnbank.core.auth.domain.enums.IdentityStatus;
 import com.quinnbank.core.auth.domain.model.IdentityCredential;
+import com.quinnbank.core.auth.domain.model.IdentityLoginState;
 import com.quinnbank.core.auth.domain.model.IdentityUser;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -62,9 +63,11 @@ class AuthCommandServiceTest {
         //get the object which was passed to save method.
         var userCaptor = ArgumentCaptor.forClass(IdentityUser.class);
         var credentialCaptor = ArgumentCaptor.forClass(IdentityCredential.class);
+        var stateCaptor = ArgumentCaptor.forClass(IdentityLoginState.class);
 
         verify(users).save(userCaptor.capture());
         verify(credentials).save(credentialCaptor.capture());
+        verify(loginStates).save(stateCaptor.capture());
 
         IdentityUser user = userCaptor.getValue();
         IdentityCredential credential = credentialCaptor.getValue();
@@ -76,9 +79,11 @@ class AuthCommandServiceTest {
         assertThat(credential.getPasswordHash())
             .isEqualTo("encoded-placeholder-for-unit-test")
             .isNotEqualTo(command.password());
+        assertThat(stateCaptor.getValue().getUserId()).isEqualTo(user.getId());
+        assertThat(stateCaptor.getValue().getVersion()).isNull();
     }
 
-        @Test
+    @Test
     void wrongPasswordRecordsOneFailureForTheIdentity() {
         var user = existingUser();
 
@@ -86,17 +91,27 @@ class AuthCommandServiceTest {
             .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid username or password");
 
         verify(loginStates).recordFailedAttempt(user.getId());
+        verify(loginStates, never()).save(any());
     }
 
     @Test
-    void correctPasswordDoesNotRecordAFailure() {
+    void correctPasswordSavesSuccessfulLoginWithTheObservedVersion() {
         var user = existingUser();
         when(hashing.matches("local-only-password", "local-only-hash")).thenReturn(true);
 
         var result = service.login(user.getUsername(), "local-only-password");
 
         assertThat(result.publicUserId()).isEqualTo(user.getPublicId());
-        verifyNoInteractions(loginStates);
+        var stateCaptor = ArgumentCaptor.forClass(IdentityLoginState.class);
+        verify(loginStates).save(stateCaptor.capture());
+        var state = stateCaptor.getValue();
+        assertThat(state.getUserId()).isEqualTo(user.getId());
+        assertThat(state.getVersion()).isEqualTo(2L);
+        assertThat(state.getFailedAttempts()).isZero();
+        assertThat(state.getFailureWindowStartedAt()).isNull();
+        assertThat(state.getLockedUntil()).isNull();
+        assertThat(state.getLastAuthenticatedAt()).isNotNull().isEqualTo(state.getUpdatedAt());
+        verify(loginStates, never()).recordFailedAttempt(any());
     }
 
     @Test
@@ -116,6 +131,44 @@ class AuthCommandServiceTest {
         assertThatThrownBy(() -> service.login(user.getUsername(), "local-only-wrong")).isSameAs(failure);
     }
 
+    @Test
+    void aConflictingSuccessWriteDoesNotReturnLoginSuccessOrRetryStaleState() {
+        var user = existingUser();
+        when(hashing.matches("local-only-password", "local-only-hash")).thenReturn(true);
+        var conflict = new IdentityLoginStateConflictException();
+        when(loginStates.save(any())).thenThrow(conflict);
+
+        assertThatThrownBy(() -> service.login(user.getUsername(), "local-only-password"))
+            .isSameAs(conflict);
+        verify(loginStates).save(any());
+        verify(loginStates, never()).recordFailedAttempt(any());
+    }
+
+    @Test
+    void aMissingLoginStateIsRejectedInsteadOfRecreated() {
+        var user = existingUser();
+        when(loginStates.findByUserId(user.getId())).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.login(user.getUsername(), "local-only-password"))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid username or password");
+        verifyNoInteractions(hashing);
+        verify(loginStates, never()).save(any());
+    }
+
+    @Test
+    void anActiveLockIsNotClearedByLogin() {
+        var user = existingUser();
+        var now = Instant.now();
+        when(loginStates.findByUserId(user.getId())).thenReturn(Optional.of(
+            IdentityLoginState.restore(user.getId(), 6, now.minusSeconds(60), now,
+                now.plusSeconds(900), null, now.minusSeconds(3600), now, 3L)));
+
+        assertThatThrownBy(() -> service.login(user.getUsername(), "local-only-password"))
+            .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(hashing);
+        verify(loginStates, never()).save(any());
+    }
+
     private IdentityUser existingUser() {
         var now = Instant.now();
         var user = IdentityUser.restore(UUID.randomUUID(), UUID.randomUUID(), "synthetic.user",
@@ -124,6 +177,9 @@ class AuthCommandServiceTest {
         when(users.findByUsernameNormalized(user.getUsername())).thenReturn(Optional.of(user));
         when(credentials.findByUserId(user.getId())).thenReturn(Optional.of(
             IdentityCredential.create(user.getId(), user.getPublicId(), "local-only-hash", false)));
+        when(loginStates.findByUserId(user.getId())).thenReturn(Optional.of(
+            IdentityLoginState.restore(user.getId(), 1, now.minusSeconds(60), now.minusSeconds(60),
+                null, null, now.minusSeconds(3600), now.minusSeconds(60), 2L)));
         return user;
     }
 

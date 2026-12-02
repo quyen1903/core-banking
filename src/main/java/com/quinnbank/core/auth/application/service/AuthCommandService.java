@@ -151,6 +151,7 @@ public final class AuthCommandService implements CommandAuthUseCase {
         }
 
         loginState.recordSuccessfulLogin(Instant.now());
+        identityLoginStateWritePort.save(loginState);
     
         return new LoginIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus().name());
     }

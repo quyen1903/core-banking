@@ -3,17 +3,18 @@ package com.quinnbank.core.auth.adapter.out.persistence.identity_login_state;
 import com.quinnbank.core.auth.adapter.out.configuration.LoginLockoutProperties;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_user.IdentityUserJpaEntity;
 import com.quinnbank.core.auth.adapter.out.persistence.identity_user.IdentityUserJpaRepository;
+import com.quinnbank.core.auth.application.IdentityLoginStateConflictException;
 import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import com.quinnbank.core.auth.domain.model.IdentityLoginState;
-
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginStateWritePort {
@@ -35,20 +36,32 @@ public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginS
     }
 
     @Override
-    public void save(IdentityLoginState loginState) {
-        IdentityUserJpaEntity userRef = userRepository.getReferenceById(loginState.getUserId());
-        IdentityLoginStateJpaEntity entity = IdentityLoginStatePersistenceMapper.toNewEntity(loginState, userRef);
+    @Transactional
+    public IdentityLoginState save(IdentityLoginState loginState) {
+        IdentityLoginStateJpaEntity entity;
+        if (loginState.getVersion() == null) {
+            IdentityUserJpaEntity userRef = userRepository.getReferenceById(loginState.getUserId());
+            entity = IdentityLoginStatePersistenceMapper.toEntity(loginState, userRef);
+        } else {
+            entity = repository.findByUserId(loginState.getUserId())
+                .orElseThrow(IdentityLoginStateConflictException::new);
+            if (!loginState.getVersion().equals(entity.version)) {
+                throw new IdentityLoginStateConflictException();
+            }
+            IdentityLoginStatePersistenceMapper.copyState(loginState, entity);
+        }
+
         try {
-            repository.saveAndFlush(entity);
-        } catch (Exception exception) {
-            throw new RuntimeException("Error occurred while saving identity login state", exception);
+            return IdentityLoginStatePersistenceMapper.toDomain(repository.saveAndFlush(entity));
+        } catch (OptimisticLockingFailureException exception) {
+            // @Version also rejects a competing write after the version check above.
+            throw new IdentityLoginStateConflictException(exception);
         }
     }
 
-
     @Override
     public Optional<IdentityLoginState> findByUserId(UUID userId) {
-        return repository.findByUserId(userId).map(IdentityLoginStatePersistenceMapper::toNewDomain);
+        return repository.findByUserId(userId).map(IdentityLoginStatePersistenceMapper::toDomain);
     }
 
     @Override
@@ -58,29 +71,9 @@ public class IdentityLoginStateWritePersistenceAdapter implements IdentityLoginS
             .findForUpdateByUserId(userId)
             .orElseThrow(() -> new IllegalStateException("Missing identity login state"));
 
-        IdentityLoginState state = IdentityLoginStatePersistenceMapper.toNewDomain(entity);
+        IdentityLoginState state = IdentityLoginStatePersistenceMapper.toDomain(entity);
         state.recordFailedAttempt(clock.instant(), lockout.failureWindow(), lockout.lockDuration());
-
-        entity.failedAttempts = state.getFailedAttempts();
-        entity.failureWindowStartedAt = state.getFailureWindowStartedAt();
-        entity.lastFailedAt = state.getLastFailedAt();
-        entity.lockedUntil = state.getLockedUntil();
-        entity.updatedAt = state.getUpdatedAt();
+        // The REQUIRES_NEW transaction and row lock already cover this shared save path.
+        save(state);
     }
-
-    @Override
-    public void recordSuccessfulAttempt(
-        UUID userId,
-        IdentityLoginState identityLoginState
-    ) {
-        IdentityLoginStateJpaEntity entity = repository
-            .findForUpdateByUserId(userId)
-            .orElseThrow(() -> new IllegalStateException("Missing identity login state"));
-
-        entity.failedAttempts = identityLoginState.getFailedAttempts();
-        entity.failureWindowStartedAt = identityLoginState.getFailureWindowStartedAt();
-        entity.lastFailedAt = identityLoginState.getLastFailedAt();
-        entity.updatedAt = identityLoginState.getUpdatedAt();
-    }
-
 }
