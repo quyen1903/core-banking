@@ -24,11 +24,22 @@ public class IdentityCredentialWritePersistenceAdapter implements IdentityCreden
     }
 
     @Override
-    public void save(IdentityCredential identityCredential) {
-        IdentityUserJpaEntity userRef = userRepository.getReferenceById(identityCredential.getUserId());
-        IdentityCredentialJpaEntity entity = IdentityCredentialPersistenceMapper.toNewEntity(identityCredential, userRef);
+    public IdentityCredential save(IdentityCredential identityCredential) {
+        IdentityCredentialJpaEntity entity;
+        if (identityCredential.getVersion() == null) {
+            IdentityUserJpaEntity userRef = userRepository.getReferenceById(identityCredential.getUserId());
+            entity = IdentityCredentialPersistenceMapper.toNewEntity(identityCredential, userRef);
+        } else {
+            entity = repository.findByUserId(identityCredential.getUserId())
+                .orElseThrow(() -> new RuntimeException("Identity credential not found for userId: " + identityCredential.getUserId()));
+            if (!identityCredential.getVersion().equals(entity.version)) {
+                throw new RuntimeException("Version conflict for identity credential with userId: " + identityCredential.getUserId());
+            }
+            IdentityCredentialPersistenceMapper.copyState(identityCredential, entity);
+        }
+
         try{
-            repository.saveAndFlush(entity);
+            return IdentityCredentialPersistenceMapper.toDomain(repository.saveAndFlush(entity));
         }catch(Exception exception){
             throw new RuntimeException("Error occurred while saving identity credential", exception);
         }

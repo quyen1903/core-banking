@@ -17,6 +17,7 @@ public final class IdentityCredential {
     private final boolean mustChangePassword;
     private final Instant createdAt;
     private final Instant updatedAt;
+    private final Long version;
 
     public static IdentityCredential restore(
         UUID userId,
@@ -25,10 +26,19 @@ public final class IdentityCredential {
         Instant passwordChangedAt, 
         boolean mustChangePassword,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        long version
     ) {
-        return new IdentityCredential(userId, identityPublicId, passwordHash, passwordChangedAt,
-            mustChangePassword, createdAt, updatedAt);
+        return new IdentityCredential(
+            userId, 
+            identityPublicId, 
+            passwordHash, 
+            passwordChangedAt,
+            mustChangePassword, 
+            createdAt, 
+            updatedAt,
+            version
+        );
     }
 
     public static IdentityCredential create(
@@ -45,7 +55,8 @@ public final class IdentityCredential {
             now,
             mustChangePassword,
             now,
-            now
+            now,
+            null
         );
     }
 }

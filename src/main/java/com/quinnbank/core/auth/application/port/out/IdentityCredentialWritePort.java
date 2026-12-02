@@ -6,7 +6,7 @@ import java.util.UUID;
 import com.quinnbank.core.auth.domain.model.IdentityCredential;
 
 public interface IdentityCredentialWritePort {
-    void save (IdentityCredential identityCredential);
+    IdentityCredential save (IdentityCredential identityCredential);
     Optional<IdentityCredential> findByUserId(UUID userId);
 
 }

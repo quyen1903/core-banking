@@ -17,11 +17,10 @@ public class IdentityCredentialPersistenceMapper {
         
         entity.userId = identityCredential.getUserId();
         entity.user = userRef;
-        entity.passwordHash = identityCredential.getPasswordHash();
-        entity.passwordChangedAt = identityCredential.getPasswordChangedAt();
-        entity.mustChangePassword = identityCredential.isMustChangePassword();
         entity.createdAt = identityCredential.getCreatedAt();
-        entity.updatedAt = identityCredential.getUpdatedAt();
+        entity.version = identityCredential.getVersion();
+
+        copyState(identityCredential, entity);
         return entity;
     }
 
@@ -33,8 +32,19 @@ public class IdentityCredentialPersistenceMapper {
             entity.passwordChangedAt,
             entity.mustChangePassword,
             entity.createdAt,
-            entity.updatedAt
+            entity.updatedAt,
+            entity.version
         );
+    }
+
+    static void copyState(
+        IdentityCredential identityCredential,
+        IdentityCredentialJpaEntity entity
+    ) {
+        entity.passwordHash = identityCredential.getPasswordHash();
+        entity.passwordChangedAt = identityCredential.getPasswordChangedAt();
+        entity.mustChangePassword = identityCredential.isMustChangePassword();
+        entity.updatedAt = identityCredential.getUpdatedAt();
     }
 
 }
