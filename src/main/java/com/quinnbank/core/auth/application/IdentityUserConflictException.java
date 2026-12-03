@@ -1,4 +1,4 @@
-package com.quinnbank.core.auth.application.service;
+package com.quinnbank.core.auth.application;
 
 public final class IdentityUserConflictException extends RuntimeException {
      public IdentityUserConflictException() {

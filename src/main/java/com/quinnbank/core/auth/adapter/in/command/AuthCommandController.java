@@ -1,7 +1,7 @@
 package com.quinnbank.core.auth.adapter.in.command;
 
 import com.quinnbank.core.auth.adapter.in.dto.request.RegisterUserRequest;
-import com.quinnbank.core.auth.adapter.in.dto.response.RegisterIdentityUserResponse;
+import com.quinnbank.core.auth.adapter.in.dto.response.RegisterUserResponse;
 import com.quinnbank.core.auth.adapter.in.mapper.UserHttpMapper;
 import com.quinnbank.core.auth.application.port.in.CommandAuthUseCase;
 import com.quinnbank.core.auth.application.result.RegisterIdentityUserResult;
@@ -28,7 +28,7 @@ public class AuthCommandController {
         path = "/register",
         consumes = "application/json"
     )
-    public ResponseEntity<RegisterIdentityUserResponse> registerUser(
+    public ResponseEntity<RegisterUserResponse> registerUser(
         @Valid
         @RequestBody
         RegisterUserRequest request
@@ -36,4 +36,6 @@ public class AuthCommandController {
         RegisterIdentityUserResult result = command.register(UserHttpMapper.toRegisterCommand(request));
         return ResponseEntity.ok(UserHttpMapper.toRegisterResponse(result));
     }
+
+
 }
