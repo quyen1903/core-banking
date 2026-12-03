@@ -34,4 +34,27 @@ jobs:
       - name: Verify password and HTTP session behavior
         env:
           SESSION_TEST_DB_PORT: '5432'
-        run: ./gradlew --no-daemon test --tests '*SessionHttpIntegrationTest' --tests '*AuthCommandServiceTest'
+        run: ./gradlew --no-daemon test --tests '*SessionHttpIntegrationTest' --tests '*AuthCommandServiceTest' --tests '*AuthTimestampMappingTest'
+      - name: Check that the HTTP suite ran against PostgreSQL
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+          import xml.etree.ElementTree as xml
+          files = glob.glob("build/test-results/test/TEST-*SessionHttpIntegrationTest.xml")
+          if len(files) != 1:
+              sys.exit("No HTTP integration test report")
+          suite = xml.parse(files[0]).getroot()
+          stats = {k: int(suite.get(k, 0)) for k in ("tests", "skipped", "failures", "errors")}
+          print("Session HTTP suite:", stats)
+          for case in suite.findall("testcase"):
+              exc = case.find("failure")
+              if exc is not None:
+                  # State the failed check without dumping request or session content.
+                  print(case.get("name"), exc.get("type"))
+                  for line in (exc.text or "").splitlines():
+                      if "at com.quinnbank." in line or line.strip().startswith("Caused by:"):
+                          print(line.strip().split(": ", 1)[0] if "Caused by:" not in line else line.strip().split(": ", 2)[0:2])
+          if not stats["tests"] or any(stats[k] for k in ("skipped", "failures", "errors")):
+              sys.exit("HTTP session tests did not all pass")
+          PY
