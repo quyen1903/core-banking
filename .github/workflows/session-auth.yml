@@ -1,0 +1,37 @@
+name: Session authentication
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'build.gradle'
+      - '.github/workflows/session-auth.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  session-http:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: session_http_test
+          POSTGRES_USER: session_test
+          POSTGRES_PASSWORD: local-only
+        ports: ['127.0.0.1:5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Verify password and HTTP session behavior
+        env:
+          SESSION_TEST_DB_PORT: '5432'
+        run: ./gradlew --no-daemon test --tests '*SessionHttpIntegrationTest' --tests '*AuthCommandServiceTest'

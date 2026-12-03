@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
 import { ArrowRight, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -20,8 +20,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 const loginSchema = z.object({
-  email: z.string().email("Enter a valid email address."),
-  password: z.string().min(8, "Password must be at least 8 characters."),
+  username: z.string().trim().min(1, "Enter your username.").max(100),
+  password: z.string().min(1, "Enter your password.").max(1024),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -31,17 +31,22 @@ export function LoginForm() {
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "quinn.customer@example.invalid",
+      username: "",
       password: "",
     },
   });
 
-  const mutation = useMutation({
-    mutationFn: authenticateCustomer,
-    onSuccess: () => {
-      router.push("/dashboard");
-    },
-  });
+  const [error, setError] = useState("");
+  async function submit(values: LoginValues) {
+    setError("");
+    try {
+      await authenticateCustomer(values);
+      form.reset();
+      router.replace("/session");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sign-in could not be completed.");
+    }
+  }
 
   return (
     <Card className="w-full max-w-md">
@@ -51,25 +56,25 @@ export function LoginForm() {
         </div>
         <CardTitle>Sign in to QuinnBank</CardTitle>
         <CardDescription>
-          Use the demo customer portal shell.
+          Use the username for your active customer account.
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form
           className="grid gap-5"
-          onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
+          onSubmit={form.handleSubmit(submit)}
         >
           <div className="grid gap-2">
-            <Label htmlFor="email">Email</Label>
+            <Label htmlFor="username">Username</Label>
             <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              {...form.register("email")}
+              id="username"
+              type="text"
+              autoComplete="username"
+              {...form.register("username")}
             />
-            {form.formState.errors.email ? (
+            {form.formState.errors.username ? (
               <p className="text-sm text-destructive">
-                {form.formState.errors.email.message}
+                {form.formState.errors.username.message}
               </p>
             ) : null}
           </div>
@@ -87,13 +92,13 @@ export function LoginForm() {
               </p>
             ) : null}
           </div>
-          {mutation.error ? (
+          {error ? (
             <p className="text-sm text-destructive">
-              Sign in could not be completed.
+              {error}
             </p>
           ) : null}
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Checking" : "Continue"}
+          <Button type="submit" disabled={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? "Checking" : "Continue"}
             <ArrowRight className="size-4" />
           </Button>
         </form>

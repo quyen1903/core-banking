@@ -1,0 +1,13 @@
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/session
+  session:
+    jdbc:
+      initialize-schema: never
+
+# Behind a same-origin HTTPS development proxy. The cookie is always Secure.
+server:
+  address: 127.0.0.1
+  servlet:
+    session:
+      tracking-modes: cookie
