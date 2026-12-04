@@ -4,6 +4,8 @@ import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Profile;
+import com.quinnbank.core.auth.application.port.out.LoginCompletionPort;
 
 import com.quinnbank.core.auth.application.port.in.CommandAuthUseCase;
 import com.quinnbank.core.auth.application.port.out.IdentityCredentialWritePort;
@@ -19,9 +21,16 @@ public class AuthUseCaseConfiguration {
         IdentityUserWritePort identityUser,
         IdentityCredentialWritePort identityCredential,
         IdentityLoginStateWritePort identityLoginStateWritePort,
-        PasswordHashingPort passwordHashing
+        PasswordHashingPort passwordHashing,
+        LoginCompletionPort completion
+    ) {
+        return new TransactionalCommandAuthUseCase(new AuthCommandService(identityUser, identityCredential,
+            identityLoginStateWritePort, passwordHashing, completion));
+    }
 
-    ){
-        return new TransactionalCommandAuthUseCase(new AuthCommandService(identityUser, identityCredential, identityLoginStateWritePort, passwordHashing));
-    };
+    @Bean
+    @Profile("!session-auth")
+    LoginCompletionPort passwordOnlyCompletion(IdentityLoginStateWritePort states) {
+        return (state, verified) -> states.save(state);
+    }
 }

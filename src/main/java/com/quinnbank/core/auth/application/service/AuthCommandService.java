@@ -1,6 +1,10 @@
 package com.quinnbank.core.auth.application.service;
 
 import java.time.Instant;
+import com.quinnbank.core.auth.application.LoginRejectedException;
+import com.quinnbank.core.auth.application.port.out.LoginCompletionPort;
+import com.quinnbank.core.auth.application.result.LoginIdentityUserResult.NextStep;
+import com.quinnbank.core.auth.domain.enums.IdentityOwnerType;
 import java.util.Optional;
 
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
@@ -22,12 +26,24 @@ public final class AuthCommandService implements CommandAuthUseCase {
     private final IdentityLoginStateWritePort identityLoginStateWritePort;
     private final PasswordHashingPort passwordHashingPort;
 
+    private final LoginCompletionPort completion;
+
     public AuthCommandService(
         IdentityUserWritePort identityUserWritePort,
         IdentityCredentialWritePort identityCredentialWritePort,
         IdentityLoginStateWritePort identityLoginStateWritePort,
         PasswordHashingPort passwordHashingPort
     ) {
+        this(identityUserWritePort, identityCredentialWritePort, identityLoginStateWritePort, passwordHashingPort,
+            (state, verified) -> identityLoginStateWritePort.save(state));
+    }
+
+    public AuthCommandService(
+        IdentityUserWritePort identityUserWritePort, IdentityCredentialWritePort identityCredentialWritePort,
+        IdentityLoginStateWritePort identityLoginStateWritePort, PasswordHashingPort passwordHashingPort,
+        LoginCompletionPort completion
+    ) {
+        this.completion = completion;
         this.identityUserWritePort = identityUserWritePort;
         this.identityCredentialWritePort = identityCredentialWritePort;
         this.identityLoginStateWritePort = identityLoginStateWritePort;
@@ -111,48 +127,53 @@ public final class AuthCommandService implements CommandAuthUseCase {
 
         //2 Check if username exists
         if (normalizedUsername == null || !identityUserWritePort.existsByUsernameNormalized(normalizedUsername)) {
-            throw new IllegalArgumentException("Invalid username or password");
+            throw new LoginRejectedException("Invalid username or password");
         }
 
         //3 Retrieve user 
         Optional<IdentityUser> identityUserOpt = identityUserWritePort.findByUsernameNormalized(normalizedUsername);
         if (identityUserOpt.isEmpty()) {
-            throw new IllegalArgumentException("Invalid username or password");
+            throw new LoginRejectedException("Invalid username or password");
         }
         IdentityUser identityUser = identityUserOpt.get();
 
         //4 Retrieve credential  and login state
         Optional<IdentityCredential> credentialOpt = identityCredentialWritePort.findByUserId(identityUser.getId());
         if (credentialOpt.isEmpty()) {
-            throw new IllegalArgumentException("Invalid username or password");
+            throw new LoginRejectedException("Invalid username or password");
         }
         IdentityCredential credential = credentialOpt.get();
 
         Optional<IdentityLoginState> loginStateOpt = identityLoginStateWritePort.findByUserId(identityUser.getId());
         if (loginStateOpt.isEmpty()) {
-            throw new IllegalArgumentException("Invalid username or password");
+            throw new LoginRejectedException("Invalid username or password");
         }
         IdentityLoginState loginState = loginStateOpt.get();
 
         //5 Check if identity is locked
         if (loginState.isLockedAt(Instant.now())) {
-            throw new IllegalArgumentException("Identity user is temporarily locked due to multiple failed login attempts");
+            throw new LoginRejectedException("Identity user is temporarily locked due to multiple failed login attempts");
         }
 
         //6 Check identity status
         if (identityUser.getStatus() != IdentityStatus.ACTIVE) {
-            throw new IllegalArgumentException("Identity user is not active");
+            throw new LoginRejectedException("Identity user is not active");
         }
 
         //7 Verify password
         if (!passwordHashingPort.matches(password, credential.getPasswordHash())) {
             identityLoginStateWritePort.recordFailedAttempt(identityUser.getId());
-            throw new IllegalArgumentException("Invalid username or password");
+            throw new LoginRejectedException("Invalid username or password");
         }
 
-        loginState.recordSuccessfulLogin(Instant.now());
-        identityLoginStateWritePort.save(loginState);
-    
-        return new LoginIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus().name());
+        NextStep step = credential.isMustChangePassword() ? NextStep.PASSWORD_CHANGE_REQUIRED
+            : identityUser.getOwnerType() == IdentityOwnerType.CUSTOMER ? NextStep.AUTHENTICATED : NextStep.MFA_REQUIRED;
+        var result = new LoginIdentityUserResult(identityUser.getPublicId(), identityUser.getStatus().name(),
+            identityUser.getOwnerType(), identityUser.getSecurityVersion(), credential.getVersion(), step);
+        if (step == NextStep.AUTHENTICATED) {
+            loginState.recordSuccessfulLogin(Instant.now());
+            completion.complete(loginState, result);
+        }
+        return result;
     }
 }

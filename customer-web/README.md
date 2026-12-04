@@ -11,6 +11,10 @@ pnpm dev
 
 The app runs on `http://localhost:3000` by default.
 
+## Session sign-in
+
+Use the [customer session pilot](../docs/architecture/customer-session-pilot.md) to run the real same-origin sign-in, session and sign-out flow. Sign-in no longer accepts arbitrary demo credentials. The banking dashboard and accounts still use synthetic data.
+
 ## Backend Connection
 
 Set the public API base URL when the Spring Boot backend is ready:
