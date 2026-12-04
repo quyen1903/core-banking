@@ -5,9 +5,11 @@
   "packageManager": "pnpm@11.5.1",
   "scripts": {
     "dev": "next dev",
+    "dev:session": "node scripts/dev-session.mjs",
     "build": "next build",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:auth": "node --test tests/session-auth.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "5.4.0",

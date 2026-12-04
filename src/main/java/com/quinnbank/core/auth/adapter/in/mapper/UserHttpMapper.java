@@ -8,6 +8,7 @@ import com.quinnbank.core.auth.application.command.LoginIdentityUserCommand;
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
 import com.quinnbank.core.auth.application.result.LoginIdentityUserResult;
 import com.quinnbank.core.auth.application.result.RegisterIdentityUserResult;
+import com.quinnbank.core.auth.domain.enums.IdentityStatus;
 
 
 public final class UserHttpMapper {
@@ -37,6 +38,6 @@ public final class UserHttpMapper {
     }
 
     public static LoginUserResponse toLoginResponse(LoginIdentityUserResult result) {
-        return new LoginUserResponse();
+        return new LoginUserResponse(result.publicUserId(), IdentityStatus.valueOf(result.status()));
     }
 }
