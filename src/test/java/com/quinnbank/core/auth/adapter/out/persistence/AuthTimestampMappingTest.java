@@ -37,7 +37,7 @@ class AuthTimestampMappingTest {
     void readingCredentialPreservesPasswordChangeAndRecordTimestamps() {
         Instant passwordChangedAt = CREATED_AT.plusSeconds(3600);
         var credential = IdentityCredential.restore(userId, publicId, "local-only-hash",
-            passwordChangedAt, true, CREATED_AT, UPDATED_AT);
+            passwordChangedAt, true, CREATED_AT, UPDATED_AT, 0L);
         var row = IdentityCredentialPersistenceMapper.toNewEntity(credential, userRow);
 
         IdentityCredential restored = IdentityCredentialPersistenceMapper.toDomain(row);
