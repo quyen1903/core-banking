@@ -2,13 +2,10 @@ package com.quinnbank.core.auth.adapter.in.mapper;
 
 import com.quinnbank.core.auth.adapter.in.dto.request.LoginUserRequest;
 import com.quinnbank.core.auth.adapter.in.dto.request.RegisterUserRequest;
-import com.quinnbank.core.auth.adapter.in.dto.response.LoginUserResponse;
 import com.quinnbank.core.auth.adapter.in.dto.response.RegisterUserResponse;
 import com.quinnbank.core.auth.application.command.LoginIdentityUserCommand;
 import com.quinnbank.core.auth.application.command.RegisterIdentityUserCommand;
-import com.quinnbank.core.auth.application.result.LoginIdentityUserResult;
 import com.quinnbank.core.auth.application.result.RegisterIdentityUserResult;
-import com.quinnbank.core.auth.domain.enums.IdentityStatus;
 
 
 public final class UserHttpMapper {
@@ -37,7 +34,4 @@ public final class UserHttpMapper {
         );
     }
 
-    public static LoginUserResponse toLoginResponse(LoginIdentityUserResult result) {
-        return new LoginUserResponse(result.publicUserId(), IdentityStatus.valueOf(result.status()));
-    }
 }

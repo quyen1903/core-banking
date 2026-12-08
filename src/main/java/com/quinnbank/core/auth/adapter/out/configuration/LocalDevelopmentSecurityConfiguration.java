@@ -10,7 +10,7 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /** Temporary unauthenticated access for isolated local development with synthetic data only. */
 @Configuration(proxyBeanMethods = false)
-@Profile("local & !session-auth & !dev & !test & !qa & !uat & !staging & !pre-prod & !prod")
+@Profile("local & !dev & !test & !qa & !uat & !staging & !pre-prod & !prod")
 public class LocalDevelopmentSecurityConfiguration {
 
     @Bean

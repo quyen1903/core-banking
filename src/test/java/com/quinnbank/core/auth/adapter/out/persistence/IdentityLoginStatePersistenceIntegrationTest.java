@@ -1,7 +1,6 @@
 package com.quinnbank.core.auth.adapter.out.persistence;
 
 import com.quinnbank.core.auth.application.IdentityLoginStateConflictException;
-import com.quinnbank.core.auth.application.port.in.CommandAuthUseCase;
 import com.quinnbank.core.auth.application.port.out.IdentityCredentialWritePort;
 import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import com.quinnbank.core.auth.application.port.out.IdentityUserWritePort;
@@ -39,7 +38,6 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.when;
 
 /** Real PostgreSQL writes in an isolated synthetic schema; no test-managed transaction. */
 @SpringJUnitConfig(AuthRegistrationTransactionTest.PersistenceTestConfiguration.class)
@@ -52,7 +50,6 @@ class IdentityLoginStatePersistenceIntegrationTest {
     private final IdentityLoginStateWritePort states;
     private final IdentityUserWritePort users;
     private final IdentityCredentialWritePort credentials;
-    private final CommandAuthUseCase auth;
     private final PasswordHashingPort hashing;
     private final JdbcTemplate jdbc;
     private final AuthTransactionTestDatabase database;
@@ -61,13 +58,12 @@ class IdentityLoginStatePersistenceIntegrationTest {
     @Autowired
     IdentityLoginStatePersistenceIntegrationTest(
         IdentityLoginStateWritePort states, IdentityUserWritePort users,
-        IdentityCredentialWritePort credentials, CommandAuthUseCase auth, PasswordHashingPort hashing,
+        IdentityCredentialWritePort credentials, PasswordHashingPort hashing,
         JdbcTemplate jdbc, AuthTransactionTestDatabase database, PlatformTransactionManager transactionManager
     ) {
         this.states = states;
         this.users = users;
         this.credentials = credentials;
-        this.auth = auth;
         this.hashing = hashing;
         this.jdbc = jdbc;
         this.database = database;
@@ -239,33 +235,6 @@ class IdentityLoginStatePersistenceIntegrationTest {
         assertThat(stored.getFailedAttempts()).isEqualTo(6);
         assertThat(stored.isLockedAt(Instant.now())).isTrue();
         assertThat(stored.getVersion()).isEqualTo(6L);
-    }
-
-    @Test
-    void loginUpdatesTheExistingStateAfterPasswordVerification() {
-        var user = createUser();
-        states.save(IdentityLoginState.create(user.getId()));
-        states.recordFailedAttempt(user.getId());
-        when(hashing.matches("local-only-password", "local-only-hash")).thenReturn(true);
-
-        var result = auth.login(user.getUsername(), "local-only-password");
-
-        assertThat(result.publicUserId()).isEqualTo(user.getPublicId());
-        assertThat(readState(user).getFailedAttempts()).isZero();
-        assertThat(readState(user).getLastAuthenticatedAt()).isNotNull();
-        assertOneStateRow();
-    }
-
-    @Test
-    void failedAttemptRemainsCommittedAfterLoginRejectsThePassword() {
-        var user = createUser();
-        states.save(IdentityLoginState.create(user.getId()));
-
-        assertThatThrownBy(() -> auth.login(user.getUsername(), "local-only-wrong"))
-            .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid username or password");
-
-        assertThat(readState(user).getFailedAttempts()).isEqualTo(1);
-        assertThat(readState(user).getLastAuthenticatedAt()).isNull();
     }
 
     private IdentityUser createUser() {
