@@ -3,7 +3,7 @@ package com.quinnbank.core.cif.adapter.in.query;
 import com.quinnbank.core.cif.adapter.in.dto.response.GetCustomerByIdResponse;
 import com.quinnbank.core.cif.adapter.in.mapper.CustomerHttpMapper;
 import com.quinnbank.core.cif.application.port.in.QueryCustomerUseCase;
-// import org.springframework.context.annotation.Profile;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -16,7 +16,7 @@ import java.util.UUID;
 
 /** Local synthetic-data lookup until authenticated, resource-scoped access is implemented. */
 @RestController
-// @Profile("local & !dev & !test & !qa & !uat & !staging & !pre-prod & !prod")
+@Profile("local & !dev & !test & !qa & !uat & !staging & !pre-prod & !prod")
 @RequestMapping("/api/v1/customers")
 public class CustomerQueryController {
     private final QueryCustomerUseCase getCustomerByIdUseCase;

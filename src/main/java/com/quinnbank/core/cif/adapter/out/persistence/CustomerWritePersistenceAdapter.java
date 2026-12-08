@@ -5,11 +5,11 @@ import com.quinnbank.core.cif.application.DuplicateCustomerEmailException;
 import com.quinnbank.core.cif.application.port.out.CustomerWritePort;
 import com.quinnbank.core.cif.domain.model.Customer;
 
-import jakarta.transaction.Transactional;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class CustomerWritePersistenceAdapter implements CustomerWritePort {
