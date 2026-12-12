@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -18,23 +19,30 @@ import com.quinnbank.core.auth.application.port.out.IdentityUserWritePort;
 import com.quinnbank.core.auth.application.port.out.PasswordHashingPort;
 import com.quinnbank.core.auth.application.port.out.SessionIdentityReadPort;
 import com.quinnbank.core.auth.application.result.AuthenticatedCustomer;
+import com.quinnbank.core.auth.application.result.SessionIdentity;
 import com.quinnbank.core.auth.application.service.CustomerLoginService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import static org.mockito.Mockito.mock;
+
 public class CustomerLoginServiceTest {
 
-    private final CustomerLoginService service = new CustomerLoginService();
+    private final IdentityUserWritePort users =mock(IdentityUserWritePort.class);
 
-  
+    private final CustomerLoginService service = new CustomerLoginService(users);
+
+
     @Test
     void testUserNotFound() {
         // Arrange
-        var command = command();
+        LoginIdentityUserCommand usernameThatNotExisted  = new LoginIdentityUserCommand("quyendeptraikhongtontai", "dummiepassword");
+        var id = correlationId();        
+        
         // Act
-
         // Assert
+        assertThrows(LoginRejectedException.class, ()->service.authenticate(usernameThatNotExisted, id), "test username not found").isEmpty(); 
     }
 
     @Test
