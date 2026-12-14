@@ -3,6 +3,7 @@ package com.quinnbank.core.auth.application;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -10,23 +11,16 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 
-import com.quinnbank.core.auth.application.IdentityLoginStateConflictException;
-
 import com.quinnbank.core.auth.application.command.LoginIdentityUserCommand;
-import com.quinnbank.core.auth.application.port.out.IdentityCredentialWritePort;
-import com.quinnbank.core.auth.application.port.out.IdentityLoginStateWritePort;
 import com.quinnbank.core.auth.application.port.out.IdentityUserWritePort;
 import com.quinnbank.core.auth.application.port.out.PasswordHashingPort;
 import com.quinnbank.core.auth.application.port.out.SessionIdentityReadPort;
-import com.quinnbank.core.auth.application.result.AuthenticatedCustomer;
-import com.quinnbank.core.auth.application.result.SessionIdentity;
 import com.quinnbank.core.auth.application.service.CustomerLoginService;
 import com.quinnbank.core.auth.domain.model.IdentityUser;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-import static org.mockito.Mockito.mock;
 
 public class CustomerLoginServiceTest {
 
@@ -40,13 +34,16 @@ public class CustomerLoginServiceTest {
     @Test
     void testUserNotFound() {
         // Arrange
-        LoginIdentityUserCommand usernameThatNotExisted  = new LoginIdentityUserCommand("quyendeptraikhongtontai", "dummiepassword");
+        LoginIdentityUserCommand command  = command("quyendeptraikhongtontai", "dummiepassword");
         var id = correlationId();        
-        
+        when(session.findByUsername(IdentityUser.normalizeUsername(command.username()))).thenReturn(Optional.empty());
+
         // Act
-        when(session.findByUsername(IdentityUser.normalizeUsername(usernameThatNotExisted.username()))).thenReturn(Optional.empty());
+        var exception =assertThrows(LoginRejectedException.class, ()->service.authenticate(command, id), "test username not found");
         // Assert
-        assertThrows(LoginRejectedException.class, ()->service.authenticate(usernameThatNotExisted, id), "test username not found"); 
+        assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, exception.reason());
+        verify(hashing).encode("dummiepassword");
+        verify(session).findByUsername(IdentityUser.normalizeUsername(command.username()));
     }
 
     @Test
