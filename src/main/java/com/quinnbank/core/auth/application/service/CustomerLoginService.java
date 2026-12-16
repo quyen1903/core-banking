@@ -15,15 +15,18 @@ import com.quinnbank.core.auth.domain.model.IdentityUser;
  
 public class CustomerLoginService implements CustomerSessionUseCase {
 
-    private final PasswordHashingPort hashing;
+    private final PasswordHashingPort password;
     private final SessionIdentityReadPort session;
+    private final String dummieHash;
 
     public CustomerLoginService(
-        PasswordHashingPort hashing,
+        PasswordHashingPort password,
         SessionIdentityReadPort session
     ) {
-        this.hashing = hashing;
+        this.password = password;
         this.session = session;
+
+        this.dummieHash = password.encode("local-only-nonexistent-identity");
     }
 
     @Override
@@ -34,13 +37,13 @@ public class CustomerLoginService implements CustomerSessionUseCase {
         String normalizedUsername = IdentityUser.normalizeUsername(command.username());
 
         if(command.username() == null || command.username().isBlank()) throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
-        Optional<SessionIdentity> user = session.findByUsername(normalizedUsername);
+        Optional<SessionIdentity> identity = session.findByUsername(normalizedUsername);
 
-        if(user.isEmpty()) {
-            hashing.encode(command.password());
+        if(identity.isEmpty()) {
             throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
-        }; 
+        };
         
+        boolean match = password.matches(command.password(), identity == null ? dummieHash : identity.credential().getPasswordHash());
         throw new IllegalArgumentException("hehee") ;
     }
 

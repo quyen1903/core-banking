@@ -5,9 +5,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+
+import javax.security.auth.login.LoginException;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +18,12 @@ import com.quinnbank.core.auth.application.command.LoginIdentityUserCommand;
 import com.quinnbank.core.auth.application.port.out.IdentityUserWritePort;
 import com.quinnbank.core.auth.application.port.out.PasswordHashingPort;
 import com.quinnbank.core.auth.application.port.out.SessionIdentityReadPort;
+import com.quinnbank.core.auth.application.result.SessionIdentity;
 import com.quinnbank.core.auth.application.service.CustomerLoginService;
+import com.quinnbank.core.auth.domain.enums.IdentityOwnerType;
+import com.quinnbank.core.auth.domain.enums.IdentityStatus;
+import com.quinnbank.core.auth.domain.model.IdentityCredential;
+import com.quinnbank.core.auth.domain.model.IdentityLoginState;
 import com.quinnbank.core.auth.domain.model.IdentityUser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -25,10 +33,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 public class CustomerLoginServiceTest {
 
     private final IdentityUserWritePort users =mock(IdentityUserWritePort.class);
-    private final PasswordHashingPort hashing =mock(PasswordHashingPort.class);
+    private final PasswordHashingPort password =mock(PasswordHashingPort.class);
     private final SessionIdentityReadPort session = mock(SessionIdentityReadPort.class);
 
-    private final CustomerLoginService service = new CustomerLoginService(hashing, session);
+    private final CustomerLoginService service = new CustomerLoginService(password, session);
 
 
     @Test
@@ -42,25 +50,33 @@ public class CustomerLoginServiceTest {
         var exception =assertThrows(LoginRejectedException.class, ()->service.authenticate(command, id), "test username not found");
         // Assert
         assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, exception.reason());
-        verify(hashing).encode("dummiepassword");
+        verify(password).encode("dummiepassword");
         verify(session).findByUsername(IdentityUser.normalizeUsername(command.username()));
     }
 
     @Test
     void testWrongPassword() {
         // Arrange
-        var command = command();
+        LoginIdentityUserCommand command  = command("quyendeptraikhongtontai", "dummiepassword");
+        var id = correlationId();
+        activeCustomer();
+        when(password.matches(command.password(), activeCustomer().credential().getPasswordHash())).thenReturn(false);
         // Act
+
         // Assert
+        assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, service.authenticate(command, id));
+        verify(password).encode("dummiepassword");
+        verify(session).findByUsername(IdentityUser.normalizeUsername(command.username())).orElse(LoginRejectedException.Reason.INVALID_CREDENTIALS);
+  
+
     }
 
     @Test
     void testUserLocked() {
         // Arrange
-        var command = command();
         // Act
         // Assert
-    }
+    } 
 
     @Test
     void testUserNotActive() {
@@ -113,13 +129,50 @@ public class CustomerLoginServiceTest {
         return  UUID.fromString("baeab6b6-b6b8-4058-8bd6-3f259315d6b2");
     }
 
-    
+    /** Synthetic customer: ACTIVE, not locked, no forced password change. Username matches command(). */
+    private static SessionIdentity activeCustomer() {
+        UUID userId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID publicId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        UUID ownerId = UUID.fromString("00000000-0000-0000-0000-000000000003");
+        Instant createdAt = Instant.parse("2026-01-01T00:00:00Z");
 
-    // private AuthenticatedCustomer emptyUsername(
-    //     LoginIdentityUserCommand command, 
-    //     UUID correlationId
-    // ) {
-    //     return service.authenticate(command, correlationId);
-    // }
+        IdentityUser user = IdentityUser.restore(
+            userId,
+            publicId,
+            "quyendeptrai",
+            IdentityOwnerType.CUSTOMER,
+            ownerId,
+            IdentityStatus.ACTIVE,
+            1L,         // securityVersion
+            createdAt,
+            createdAt,  // updatedAt
+            0L          // version
+        );
+
+        IdentityCredential credential = IdentityCredential.restore(
+            userId,
+            publicId,
+            "stored-hash",
+            createdAt,  // passwordChangedAt
+            false,      // mustChangePassword
+            createdAt,
+            createdAt,  // updatedAt
+            0L          // version
+        );
+
+        IdentityLoginState loginState = IdentityLoginState.restore(
+            userId,
+            0,          // failedAttempts
+            null,       // failureWindowStartedAt
+            null,       // lastFailedAt
+            null,       // lockedUntil
+            null,       // lastAuthenticatedAt
+            createdAt,
+            createdAt,  // updatedAt
+            0L          // version
+        );
+
+        return new SessionIdentity(user, credential, loginState);
+    }
 
 }
