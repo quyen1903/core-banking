@@ -5,12 +5,9 @@ import com.quinnbank.core.auth.domain.model.IdentityLoginState;
 import com.quinnbank.core.auth.domain.model.IdentityUser;
 
 //Sensitive information must never appear in the logs
-public record SessionIdentity(
-    IdentityUser user, 
-    IdentityCredential credential, 
-    IdentityLoginState loginState
-) {
-    public String toString(){
+public record SessionIdentity(IdentityUser user, IdentityCredential credential, IdentityLoginState loginState) {
+    @Override
+    public String toString() {
         return "SessionIdentity[redacted]";
     }
 }

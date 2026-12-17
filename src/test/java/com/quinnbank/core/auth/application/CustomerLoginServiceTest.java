@@ -50,25 +50,36 @@ public class CustomerLoginServiceTest {
         var exception =assertThrows(LoginRejectedException.class, ()->service.authenticate(command, id), "test username not found");
         // Assert
         assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, exception.reason());
-        verify(password).encode("dummiepassword");
+        verify(password).matches("dummiepassword", "stored-hash");
         verify(session).findByUsername(IdentityUser.normalizeUsername(command.username()));
     }
 
     @Test
     void testWrongPassword() {
         // Arrange
-        LoginIdentityUserCommand command  = command("quyendeptraikhongtontai", "dummiepassword");
+        LoginIdentityUserCommand command  = command();
         var id = correlationId();
         activeCustomer();
-        when(password.matches(command.password(), activeCustomer().credential().getPasswordHash())).thenReturn(false);
+        when(password.matches(command.password(), activeCustomer().credential().getPasswordHash())).thenReturn(true,true);
         // Act
+        var exception =assertThrows(LoginRejectedException.class, ()->service.authenticate(command, id), "test username not found");
 
         // Assert
-        assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, service.authenticate(command, id));
-        verify(password).encode("dummiepassword");
-        verify(session).findByUsername(IdentityUser.normalizeUsername(command.username())).orElse(LoginRejectedException.Reason.INVALID_CREDENTIALS);
+
+        assertEquals(LoginRejectedException.Reason.INVALID_CREDENTIALS, exception.reason());
+        verify(password).matches(command.password(),activeCustomer().credential().getPasswordHash());
+        verify(session).findByUsername(IdentityUser.normalizeUsername(command.username()));
   
 
+    }
+
+    @Test
+    void thuNghiemDummyHash() {
+        var argon2 = new com.quinnbank.core.auth.adapter.out.configuration.SpringPasswordHashingAdapter();
+        String dummy = argon2.encode("local-only-nonexistent-identity");
+
+        System.out.println(argon2.matches("abc123", dummy));
+        System.out.println(argon2.matches("local-only-nonexistent-identity", dummy));
     }
 
     @Test

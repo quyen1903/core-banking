@@ -26,26 +26,31 @@ public class CustomerLoginService implements CustomerSessionUseCase {
         this.password = password;
         this.session = session;
 
-        this.dummieHash = password.encode("local-only-nonexistent-identity");
+        this.dummieHash = password.encode(UUID.randomUUID().toString());
     }
 
     @Override
+    
     public AuthenticatedCustomer authenticate(
         LoginIdentityUserCommand command, 
         UUID correlationId
     ){
-        String normalizedUsername = IdentityUser.normalizeUsername(command.username());
+        String username = IdentityUser.normalizeUsername(command.username());
 
-        if(command.username() == null || command.username().isBlank()) throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
-        Optional<SessionIdentity> identity = session.findByUsername(normalizedUsername);
-
-        if(identity.isEmpty()) {
+        if(username == null || username.length() > 32 || command.password() == null || command.password().isEmpty() || command.password().length() > 1024){
             throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
-        };
-        
-        boolean match = password.matches(command.password(), identity == null ? dummieHash : identity.credential().getPasswordHash());
-        throw new IllegalArgumentException("hehee") ;
-    }
+        }
 
+        SessionIdentity identity = session.findByUsername(username).orElse(null);
+        
+        boolean matches = password.matches(
+            command.password(),
+            identity == null ? dummieHash : identity.credential().getPasswordHash()
+        );
+
+        if(!matches) throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
+ 
+        throw new LoginRejectedException(LoginRejectedException.Reason.INVALID_CREDENTIALS);
+    }
 
 }
